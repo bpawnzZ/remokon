@@ -2951,9 +2951,10 @@ def _hide_to_taskbar(window) -> bool:
                              text=True, timeout=2).stdout
         address = next(c["address"] for c in json.loads(out)
                        if c.get("pid") == os.getpid())
-        subprocess.run(["hyprctl", "dispatch", "movetoworkspacesilent",
-                        f"{HIDDEN_WORKSPACE},address:{address}"],
-                       capture_output=True, timeout=2)
+        subprocess.run(["hyprctl", "dispatch",
+                        'hl.dsp.window.move({ workspace = "'
+                        f'{HIDDEN_WORKSPACE}", window = "address:{address}", follow = false }})'],
+                       capture_output=True, timeout=2, check=True)
     except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
         return False
     return True

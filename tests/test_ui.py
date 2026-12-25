@@ -2757,11 +2757,21 @@ def test_closing_hides_only_in_service_mode():
 
         os.environ["REMOKON_HIDE_ON_CLOSE"] = "1"
         assert ui._hide_to_taskbar(window) is True, "the service window closed instead of hiding"
-        assert commands[-1] == ["hyprctl", "dispatch", "movetoworkspacesilent",
-                                "special:remokon,address:0xabc"], commands
+        assert commands[-1] == [
+            "hyprctl", "dispatch",
+            'hl.dsp.window.move({ workspace = "special:remokon", '
+            'window = "address:0xabc", follow = false })'], commands
         # A broken hyprctl falls back to a normal close rather than a stuck window.
         ui.subprocess.run = lambda *_a, **_k: Done("not json")
         assert ui._hide_to_taskbar(window) is False
+
+        def refused(args, **kw):
+            if args[:2] == ["hyprctl", "clients"]:
+                return Done(json.dumps([{"pid": os.getpid(), "address": "0xabc"}]))
+            raise ui.subprocess.CalledProcessError(7, args)
+
+        ui.subprocess.run = refused
+        assert ui._hide_to_taskbar(window) is False, "a refused dispatch must not stick the window"
     finally:
         ui.subprocess.run = was_run
         os.environ.pop("REMOKON_HIDE_ON_CLOSE", None)
