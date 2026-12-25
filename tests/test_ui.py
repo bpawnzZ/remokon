@@ -11,6 +11,7 @@ spec (openspec/specs) states. A failure means the window would misbehave again.
 """
 from __future__ import annotations
 
+import json
 import os
 import sys
 import time
@@ -2723,6 +2724,49 @@ def test_back_leaves_the_player_without_history():
         assert window.stack.get_visible_child_name() == "grid", \
             f"Back left the player on {window.stack.get_visible_child_name()}"
     finally:
+        app.close()
+
+
+def test_closing_hides_only_in_service_mode():
+    """The close button minimises to the dock under the systemd service (window parked
+    on the hidden workspace, process alive); a manual run still quits."""
+    app = App()
+    was_run = ui.subprocess.run
+    was_env = os.environ.pop("REMOKON_HIDE_ON_CLOSE", None)
+    commands = []
+
+    class Done:
+        def __init__(self, out=""):
+            self.stdout = out
+
+    def fake_run(args, **_kw):
+        commands.append(args)
+        if args[:2] == ["hyprctl", "clients"]:
+            return Done(json.dumps([{"pid": os.getpid(), "address": "0xabc"}]))
+        return Done()
+
+    try:
+        window = app.open(1100)
+        attach(window)
+        window._render()
+        pump(0.3)
+        ui.subprocess.run = fake_run
+
+        assert ui._hide_to_taskbar(window) is False, "a manual run would refuse to quit"
+        assert not commands, commands
+
+        os.environ["REMOKON_HIDE_ON_CLOSE"] = "1"
+        assert ui._hide_to_taskbar(window) is True, "the service window closed instead of hiding"
+        assert commands[-1] == ["hyprctl", "dispatch", "movetoworkspacesilent",
+                                "special:remokon,address:0xabc"], commands
+        # A broken hyprctl falls back to a normal close rather than a stuck window.
+        ui.subprocess.run = lambda *_a, **_k: Done("not json")
+        assert ui._hide_to_taskbar(window) is False
+    finally:
+        ui.subprocess.run = was_run
+        os.environ.pop("REMOKON_HIDE_ON_CLOSE", None)
+        if was_env is not None:
+            os.environ["REMOKON_HIDE_ON_CLOSE"] = was_env
         app.close()
 
 

@@ -1,0 +1,14 @@
+[Unit]
+Description=Remokon — Kodi remote (closes to the hidden workspace)
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+# The close button parks the window on special:remokon instead of quitting.
+Environment=REMOKON_HIDE_ON_CLOSE=1
+ExecStart=%h/.local/bin/remokon
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=default.target

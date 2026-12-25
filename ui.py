@@ -13,6 +13,8 @@ from __future__ import annotations
 
 import sys
 import os
+import json
+import subprocess
 import threading
 import time
 from collections import namedtuple
@@ -31,6 +33,9 @@ import kodi  # noqa: E402
 from kodi import Addon, Entry, Host, KodiClient, KodiError  # noqa: E402
 
 APP_ID = "io.github.bpawnzz.remokon"
+# Service mode parks the window here on close: a special workspace keeps it a mapped
+# toplevel, so the dock still lists it, and a keybind can toggle it back.
+HIDDEN_WORKSPACE = "special:remokon"
 POLL_MS = 1000
 # Tile artwork is decoded and scaled to this before it reaches GTK, so a 512px
 # add-on icon cannot size the grid (a Picture's natural size is its image's).
@@ -2934,6 +2939,26 @@ class Window(Adw.ApplicationWindow):
         return False
 
 
+def _hide_to_taskbar(window) -> bool:
+    """Service mode: the close button parks the window on HIDDEN_WORKSPACE instead of
+    quitting, so the process keeps its Kodi connection and browse place. A manual run
+    (no REMOKON_HIDE_ON_CLOSE) returns False and quits; so does a failed hyprctl.
+    """
+    if not os.environ.get("REMOKON_HIDE_ON_CLOSE"):
+        return False
+    try:
+        out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True,
+                             text=True, timeout=2).stdout
+        address = next(c["address"] for c in json.loads(out)
+                       if c.get("pid") == os.getpid())
+        subprocess.run(["hyprctl", "dispatch", "movetoworkspacesilent",
+                        f"{HIDDEN_WORKSPACE},address:{address}"],
+                       capture_output=True, timeout=2)
+    except (OSError, ValueError, KeyError, StopIteration, subprocess.SubprocessError):
+        return False
+    return True
+
+
 class App(Adw.Application):
     def __init__(self):
         # One window per user is the desktop behaviour, but a second instance has
@@ -2948,6 +2973,7 @@ class App(Adw.Application):
         window = self.get_active_window()
         if window is None:
             window = Window(self)
+            window.connect("close-request", _hide_to_taskbar)
         window.present()
 
 
