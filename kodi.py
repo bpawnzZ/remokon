@@ -299,6 +299,11 @@ class KodiClient:
         in the action enum, and `GUI.ActivateWindow {window: Home}` is refused)."""
         self._call("Input.Home")
 
+    def activate_screensaver(self) -> None:
+        """Start whichever screensaver the box has configured. A JSON-RPC GUI method
+        with no params; verified on Kodi 21.3 returning "OK"."""
+        self._call("GUI.ActivateScreensaver")
+
     def send_text(self, text: str, done: bool = True) -> None:
         """Type into the box's open keyboard dialog. `done` closes it, which is what
         pressing Enter on a real keyboard does; with no dialog up the same call sets

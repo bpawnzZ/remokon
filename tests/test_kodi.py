@@ -382,6 +382,11 @@ def test_transport():
         assert CALLS == [("Player.Seek", {"playerid": 1, "value": {
             "time": {"hours": 0, "minutes": 0, "seconds": 0}}})], CALLS
 
+        # The screensaver is one param-free GUI call; Kodi 21.3 answers "OK".
+        CALLS.clear()
+        authed.activate_screensaver()
+        assert CALLS == [("GUI.ActivateScreensaver", {})], CALLS
+
         dead = KodiClient(Host("127.0.0.1", 1))
         try:
             dead.ping()
