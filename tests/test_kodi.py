@@ -405,6 +405,12 @@ def test_transport():
                                            "codec": "h264", "height": "1080"}
         assert CALLS[0][0] == "XBMC.GetInfoLabels", CALLS
 
+        # The bitrate overlay add-on is one ExecuteAddon call; the add-on itself owns
+        # the on/off state (its own keyboard key runs the same add-on).
+        CALLS.clear()
+        authed.toggle_bitrate_osd()
+        assert CALLS == [("Addons.ExecuteAddon", {"addonid": "script.bitrateosd"})], CALLS
+
         # The screensaver is one param-free GUI call; Kodi 21.3 answers "OK".
         CALLS.clear()
         authed.activate_screensaver()

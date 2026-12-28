@@ -304,6 +304,12 @@ class KodiClient:
         with no params; verified on Kodi 21.3 returning "OK"."""
         self._call("GUI.ActivateScreensaver")
 
+    def toggle_bitrate_osd(self) -> None:
+        """Toggle the Kodi add-on `script.bitrateosd`'s bitrate overlay. Same on/off
+        state the add-on's own keyboard key drives — both the key and this call run
+        the add-on, which flips one shared window property."""
+        self._call("Addons.ExecuteAddon", {"addonid": "script.bitrateosd"})
+
     def screensaver_active(self) -> bool:
         """True when a screensaver is up on the box.
 

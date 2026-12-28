@@ -152,6 +152,9 @@ class FakeClient:
         else:
             self.activate_screensaver()
 
+    def toggle_bitrate_osd(self):
+        return self._call("Addons.ExecuteAddon", {"addonid": "script.bitrateosd"})
+
     def action(self, action):
         self.actions.append(action)
         return self._call("Input.ExecuteAction", {"action": action})
@@ -1510,7 +1513,7 @@ def test_the_key_map_has_no_shadowed_letter():
         }
         # Letters whose effect is not an Input action.
         special = {"r": "page:remote", "n": "page:now", "v": "view", "s": "stop",
-                   "c": "menu", "q": "queue", "d": "screensaver"}
+                   "c": "menu", "q": "queue", "d": "screensaver", "b": "bitrate"}
 
         problems = []
         # A live player, complete enough that `n` (Now playing) and `s` both work.
@@ -1540,6 +1543,8 @@ def test_the_key_map_has_no_shadowed_letter():
                 effect = "stop"
             elif "GUI.ActivateScreensaver" in client.rpc:
                 effect = "screensaver"
+            elif "Addons.ExecuteAddon" in client.rpc:
+                effect = "bitrate"
             elif sent:
                 effect = sent[0] if len(sent) == 1 else f"actions:{sent}"
             elif window._menu is not None:
@@ -1592,6 +1597,29 @@ def test_d_starts_the_screensaver_from_every_page():
             assert pump_until(
                 lambda: "GUI.ActivateScreensaver" in client.rpc, timeout=4), \
                 f"d on {page} never asked for the screensaver: {client.rpc}"
+            client.rpc.clear()
+    finally:
+        app.close()
+
+
+def test_b_toggles_the_bitrate_overlay():
+    """`b` runs the script.bitrateosd add-on on the box, from any page."""
+    app = App()
+    try:
+        window = app.open(1100)
+        client = attach(window)
+        window.mode = "poster"
+        window._render()
+        pump(0.5)
+
+        for page in ("grid", "remote", "now"):
+            window.stack.set_visible_child_name(page)
+            pump(0.15)
+            client.rpc.clear()
+            assert press(window, Gdk.KEY_b) is True, f"b was not handled on {page}"
+            assert pump_until(
+                lambda: "Addons.ExecuteAddon" in client.rpc, timeout=4), \
+                f"b on {page} never ran the bitrate add-on: {client.rpc}"
             client.rpc.clear()
     finally:
         app.close()

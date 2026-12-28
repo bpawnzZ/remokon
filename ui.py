@@ -355,6 +355,7 @@ HELP = (
         ("Space", "play / pause, on any page"),
         ("x", "stop, on any page"),
         ("d", "toggle the screensaver on the box"),
+        ("b", "bitrate overlay on the box (script.bitrateosd)"),
         ("?  ", "this list"),
         ("\\", "browse \u2192 remote \u2192 now playing \u2192 browse"),
         ("gear (top right)", "settings: host, scheme, user, password"),
@@ -2083,6 +2084,12 @@ class Window(Adw.ApplicationWindow):
         run(lambda: self.client.toggle_screensaver(), lambda _result: None,
             lambda error: self.toasts.add_toast(Adw.Toast(title=str(error), timeout=4)))
 
+    def _toggle_bitrate_osd(self):
+        if self.client is None:
+            return
+        run(lambda: self.client.toggle_bitrate_osd(), lambda _result: None,
+            lambda error: self.toasts.add_toast(Adw.Toast(title=str(error), timeout=4)))
+
     def _send(self, action: str):
         if self.client is None:
             return
@@ -2695,6 +2702,10 @@ class Window(Adw.ApplicationWindow):
         # returned above, and a text field keeps the letter for itself).
         if name == "d" and not in_text:
             self._toggle_screensaver()
+            return True
+        # `b` toggles the bitrate overlay add-on on the box (Ctrl+B is the sidebar).
+        if name == "b" and not in_text and not (state & Gdk.ModifierType.CONTROL_MASK):
+            self._toggle_bitrate_osd()
             return True
 
         if self.stack.get_visible_child_name() == "remote":
