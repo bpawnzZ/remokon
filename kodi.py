@@ -304,6 +304,39 @@ class KodiClient:
         with no params; verified on Kodi 21.3 returning "OK"."""
         self._call("GUI.ActivateScreensaver")
 
+    def screensaver_active(self) -> bool:
+        """True when a screensaver is up on the box.
+
+        Kodi reports it two ways and neither is enough on its own: the infini-
+        dream screensaver keeps its window and plays dreams after Kodi has
+        already marked the screensaver woken (playback counts as activity), so
+        its playing item is checked too.
+        """
+        flags = self._call("XBMC.GetInfoBooleans",
+                           {"booleans": ["System.ScreenSaverActive",
+                                         "Window.IsActive(screensaver)"]}) or {}
+        if any(flags.values()):
+            return True
+        for player in self.active_players():
+            if player.get("type") != "video":
+                continue
+            item = self.player_item(player["playerid"])
+            if item and "/addon_data/screensaver." in item.file:
+                return True
+        return False
+
+    def toggle_screensaver(self) -> None:
+        """`d`: close the screensaver if one is up, else start the configured one.
+
+        Kodi has no DeactivateScreensaver method; any input action wakes the
+        screensaver, so a `back` action (the same one a keymap Back sends, and
+        the action the screensaver window exits on) does it.
+        """
+        if self.screensaver_active():
+            self.action("back")
+        else:
+            self.activate_screensaver()
+
     def send_text(self, text: str, done: bool = True) -> None:
         """Type into the box's open keyboard dialog. `done` closes it, which is what
         pressing Enter on a real keyboard does; with no dialog up the same call sets
