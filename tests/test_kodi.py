@@ -78,6 +78,13 @@ class _Handler(BaseHTTPRequestHandler):
             payload = {"jsonrpc": "2.0", "id": 1, "result": {"item": {
                 "label": "[B]S01E02[/B]", "file": PLAYING_FILE, "type": "episode"}}}
             return self._send(200, json.dumps(payload).encode())
+        if method == "XBMC.GetInfoLabels":
+            labels = (request.get("params") or {}).get("labels", [])
+            values = {"VideoPlayer.VideoBitrate": "6044", "VideoPlayer.AudioBitrate": "253",
+                      "VideoPlayer.VideoCodec": "h264", "VideoPlayer.VideoResolution": "1080"}
+            payload = {"jsonrpc": "2.0", "id": 1,
+                       "result": {name: values.get(name, "") for name in labels}}
+            return self._send(200, json.dumps(payload).encode())
         if method == "XBMC.GetInfoBooleans":
             names = (request.get("params") or {}).get("booleans", [])
             payload = {"jsonrpc": "2.0", "id": 1,
@@ -390,6 +397,13 @@ def test_transport():
         authed.seek(1, 0)
         assert CALLS == [("Player.Seek", {"playerid": 1, "value": {
             "time": {"hours": 0, "minutes": 0, "seconds": 0}}})], CALLS
+
+        # Kodi has no video bitrate on Player.GetProperties; the InfoLabel answers,
+        # measured live on Kodi 21.3 (6044 kbps for a 1080p h264 stream).
+        CALLS.clear()
+        assert kodi.stream_info(authed) == {"bitrate": "6044", "audio_bitrate": "253",
+                                           "codec": "h264", "height": "1080"}
+        assert CALLS[0][0] == "XBMC.GetInfoLabels", CALLS
 
         # The screensaver is one param-free GUI call; Kodi 21.3 answers "OK".
         CALLS.clear()

@@ -2029,6 +2029,23 @@ def test_the_player_shows_the_item_and_a_full_transport():
         app.close()
 
 
+def test_the_player_shows_the_video_bitrate():
+    """The player's subtitle chip carries the stream info from Kodi's InfoLabels."""
+    app = App()
+    try:
+        window = app.open(1100)
+        attach(window)
+        window._render()
+        pump(0.3)
+        state = dict(LIVE_STATE, codec="h264", height="1080", bitrate="6044")
+        window.player = state
+        window._update_now_page(state)
+        chip = window.now_subtitle.get_label()
+        assert "1080p h264" in chip and "6.0 Mb/s" in chip, chip
+    finally:
+        app.close()
+
+
 def test_a_seek_drag_commits_once_and_the_poll_leaves_it_alone():
     """A drag is one `Player.Seek` when it stops — not one per pixel — and the 1 Hz
     tick does not yank the handle back under the finger."""
