@@ -448,6 +448,31 @@ def playback_state(client: KodiClient) -> dict | None:
             "fullscreen_video": bool(gui.get("fullscreen")) and window.get("id") == 12005}
 
 
+def stream_info(client: KodiClient) -> dict:
+    """Codec, resolution and bitrates of the playing video, from Kodi's InfoLabels.
+
+    `Player.GetProperties`'s `videostreams` carries codec/width/height only (no
+    bitrate), and `Player.Process(videobitrate)` answers empty on Kodi 21.3; the
+    label `VideoPlayer.VideoBitrate` is the one that answers — measured live on
+    Kodi 21.3: "6044" (kbps) for a 1080p h264 stream, "253" for its aac audio.
+    Fetched only while the player page is on screen.
+    """
+    labels = ("VideoPlayer.VideoBitrate", "VideoPlayer.AudioBitrate",
+              "VideoPlayer.VideoCodec", "VideoPlayer.VideoResolution")
+    raw = client._call("XBMC.GetInfoLabels", {"labels": list(labels)}) or {}
+    if not isinstance(raw, dict):
+        return {}
+    info = {}
+    for key, label in (("bitrate", "VideoPlayer.VideoBitrate"),
+                       ("audio_bitrate", "VideoPlayer.AudioBitrate"),
+                       ("codec", "VideoPlayer.VideoCodec"),
+                       ("height", "VideoPlayer.VideoResolution")):
+        value = str(raw.get(label) or "").strip()
+        if value:
+            info[key] = value
+    return info
+
+
 def volume_state(client: KodiClient) -> dict:
     """`Application.GetProperties`, NOT `GUI.GetProperties`.
 

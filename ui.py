@@ -263,6 +263,21 @@ def run(fn, on_ok, on_error=None):
     threading.Thread(target=work, daemon=True).start()
 
 
+def _stream_line(state: dict) -> str:
+    """`1080p h264 · 6.0 Mb/s` from the InfoLabels the player page asked for."""
+    parts = []
+    height = str(state.get("height") or "")
+    codec = str(state.get("codec") or "")
+    if height:
+        parts.append(f"{height}p")
+    if codec:
+        parts.append(codec)
+    kb = str(state.get("bitrate") or "")
+    if kb.isdigit():
+        parts.append(f"{int(kb) / 1000:.1f} Mb/s")
+    return " ".join(parts)
+
+
 def load_texture(data: bytes, size: tuple[int, int] = ART_SIZE) -> GdkPixbuf.Pixbuf:
     """Decode artwork and shrink it to a tile before it reaches GTK.
 
@@ -1986,6 +2001,7 @@ class Window(Adw.ApplicationWindow):
             state = kodi.playback_state(client)
             if state is not None and watch_volume:
                 state.update(optional(lambda: kodi.volume_state(client), {}) or {})
+                state.update(optional(lambda: kodi.stream_info(client), {}) or {})
             window = optional(lambda: kodi.current_window(client)) if watch_text else None
             queue = optional(lambda: client.playlist_items()) if watch_queue else None
             return state, window, queue
@@ -2365,7 +2381,8 @@ class Window(Adw.ApplicationWindow):
         self.now_title.set_label(state["title"])
         chip = [part for part in (state.get("year"),
                                   "playing" if state["speed"] else "paused",
-                                  f'{state["percentage"]:.0f}%') if part]
+                                  f'{state["percentage"]:.0f}%',
+                                  _stream_line(state)) if part]
         self.now_subtitle.set_label(" \u00b7 ".join(chip))
         plot = state.get("plot") or ""
         self.now_plot.set_label(plot)
