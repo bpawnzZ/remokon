@@ -132,6 +132,9 @@ class FakeClient:
     def set_volume(self, percent):
         self.volume = int(percent)
 
+    def activate_screensaver(self):
+        return self._call("GUI.ActivateScreensaver")
+
     def playlist_items(self):
         return [kodi.Entry({"label": f"Queued {i}", "file": f}) for i, f in enumerate(self.playlist)]
 
@@ -1486,7 +1489,7 @@ def test_the_key_map_has_no_shadowed_letter():
         }
         # Letters whose effect is not an Input action.
         special = {"r": "page:remote", "n": "page:now", "v": "view", "s": "stop",
-                   "c": "menu", "q": "queue"}
+                   "c": "menu", "q": "queue", "d": "screensaver"}
 
         problems = []
         # A live player, complete enough that `n` (Now playing) and `s` both work.
@@ -1501,6 +1504,7 @@ def test_the_key_map_has_no_shadowed_letter():
             window._close_menu()
             sent.clear()
             client.stopped.clear()
+            client.rpc.clear()
             pump(0.15)
             # After the pump, not before: a 1 Hz tick lands during it and clears
             # `player` from the fake client's empty playback_state.
@@ -1513,6 +1517,8 @@ def test_the_key_map_has_no_shadowed_letter():
 
             if client.stopped:
                 effect = "stop"
+            elif "GUI.ActivateScreensaver" in client.rpc:
+                effect = "screensaver"
             elif sent:
                 effect = sent[0] if len(sent) == 1 else f"actions:{sent}"
             elif window._menu is not None:
@@ -1543,6 +1549,29 @@ def test_the_key_map_has_no_shadowed_letter():
                     problems.append(f"{letter}: unbound but did {effect}")
 
         assert not problems, "the key map disagrees with the code:\n  " + "\n  ".join(problems)
+    finally:
+        app.close()
+
+
+def test_d_starts_the_screensaver_from_every_page():
+    """`d` starts the box's screensaver from browse, Remote and Now playing."""
+    app = App()
+    try:
+        window = app.open(1100)
+        client = attach(window)
+        window.mode = "poster"
+        window._render()
+        pump(0.5)
+
+        for page in ("grid", "remote", "now"):
+            window.stack.set_visible_child_name(page)
+            pump(0.15)
+            client.rpc.clear()
+            assert press(window, Gdk.KEY_d) is True, f"d was not handled on {page}"
+            assert pump_until(
+                lambda: "GUI.ActivateScreensaver" in client.rpc, timeout=4), \
+                f"d on {page} never asked for the screensaver: {client.rpc}"
+            client.rpc.clear()
     finally:
         app.close()
 

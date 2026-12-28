@@ -339,6 +339,7 @@ HELP = (
     ("Everywhere", (
         ("Space", "play / pause, on any page"),
         ("x", "stop, on any page"),
+        ("d", "start the screensaver on the box"),
         ("?  ", "this list"),
         ("\\", "browse \u2192 remote \u2192 now playing \u2192 browse"),
         ("gear (top right)", "settings: host, scheme, user, password"),
@@ -2060,6 +2061,12 @@ class Window(Adw.ApplicationWindow):
         run(lambda: self.client.set_volume(percent), lambda _result: None,
             lambda error: self.toasts.add_toast(Adw.Toast(title=str(error), timeout=4)))
 
+    def _start_screensaver(self):
+        if self.client is None:
+            return
+        run(lambda: self.client.activate_screensaver(), lambda _result: None,
+            lambda error: self.toasts.add_toast(Adw.Toast(title=str(error), timeout=4)))
+
     def _send(self, action: str):
         if self.client is None:
             return
@@ -2665,6 +2672,12 @@ class Window(Adw.ApplicationWindow):
 
         if name == "question" and not in_text:
             self._show_help()
+            return True
+
+        # `d` starts the box's screensaver on every page (the settings form already
+        # returned above, and a text field keeps the letter for itself).
+        if name == "d" and not in_text:
+            self._start_screensaver()
             return True
 
         if self.stack.get_visible_child_name() == "remote":
