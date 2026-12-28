@@ -104,6 +104,9 @@ class FakeClient:
         self.volume: int | None = None
         # Whether the box reports an active player (the queue's "start it?" check).
         self.playing = False
+        # Whether the box reports its screensaver as up (the toggle's input).
+        self.screensaver_on = False
+        self.actions: list[str] = []
 
     def _call(self, method, params=None, timeout=None):
         self.rpc.append(method)
@@ -112,6 +115,9 @@ class FakeClient:
         if method == "Application.GetProperties":
             # Kodi 21.3 refuses `volume` on GUI.GetProperties, so the player asks here.
             return {"volume": 60, "muted": False}
+        if method == "XBMC.GetInfoBooleans":
+            names = (params or {}).get("booleans", [])
+            return {name: self.screensaver_on for name in names}
         return "OK"
 
     def send_text(self, text, done=True):
@@ -134,6 +140,21 @@ class FakeClient:
 
     def activate_screensaver(self):
         return self._call("GUI.ActivateScreensaver")
+
+    def screensaver_active(self):
+        return bool(self._call("XBMC.GetInfoBooleans",
+                               {"booleans": ["System.ScreenSaverActive"]})
+                    .get("System.ScreenSaverActive"))
+
+    def toggle_screensaver(self):
+        if self.screensaver_active():
+            self.action("back")
+        else:
+            self.activate_screensaver()
+
+    def action(self, action):
+        self.actions.append(action)
+        return self._call("Input.ExecuteAction", {"action": action})
 
     def playlist_items(self):
         return [kodi.Entry({"label": f"Queued {i}", "file": f}) for i, f in enumerate(self.playlist)]
@@ -1572,6 +1593,26 @@ def test_d_starts_the_screensaver_from_every_page():
                 lambda: "GUI.ActivateScreensaver" in client.rpc, timeout=4), \
                 f"d on {page} never asked for the screensaver: {client.rpc}"
             client.rpc.clear()
+    finally:
+        app.close()
+
+
+def test_d_toggles_a_running_screensaver_off():
+    """With a screensaver up `d` wakes it (a `back` action) instead of starting another."""
+    app = App()
+    try:
+        window = app.open(1100)
+        client = attach(window)
+        window.mode = "poster"
+        window._render()
+        pump(0.5)
+
+        client.screensaver_on = True
+        client.actions.clear()
+        client.rpc.clear()
+        assert press(window, Gdk.KEY_d) is True
+        assert pump_until(lambda: "back" in client.actions, timeout=4), client.rpc
+        assert "GUI.ActivateScreensaver" not in client.rpc, client.rpc
     finally:
         app.close()
 

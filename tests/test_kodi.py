@@ -29,6 +29,9 @@ from kodi import Addon, Entry, Host, KodiClient, KodiError, artwork_url, strip_k
 SENT: list[dict] = []
 # Every (method, params) the fake host received, so a test can pin the wire shape.
 CALLS: list[tuple] = []
+# What the box reports for the screensaver booleans, and what its player has open.
+SCREENSAVER_ON = False
+PLAYING_FILE = "/media/e.mkv"
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -73,7 +76,12 @@ class _Handler(BaseHTTPRequestHandler):
                                                "result": [{"playerid": 1, "type": "video"}]}).encode())
         if method == "Player.GetItem":
             payload = {"jsonrpc": "2.0", "id": 1, "result": {"item": {
-                "label": "[B]S01E02[/B]", "file": "/media/e.mkv", "type": "episode"}}}
+                "label": "[B]S01E02[/B]", "file": PLAYING_FILE, "type": "episode"}}}
+            return self._send(200, json.dumps(payload).encode())
+        if method == "XBMC.GetInfoBooleans":
+            names = (request.get("params") or {}).get("booleans", [])
+            payload = {"jsonrpc": "2.0", "id": 1,
+                       "result": {name: SCREENSAVER_ON for name in names}}
             return self._send(200, json.dumps(payload).encode())
         if method == "GUI.GetProperties":
             payload = {"jsonrpc": "2.0", "id": 1, "result": {
@@ -331,6 +339,7 @@ def test_text_input_windows():
 
 
 def test_transport():
+    global SCREENSAVER_ON, PLAYING_FILE
     server = _serve()
     port = server.server_address[1]
     try:
@@ -386,6 +395,37 @@ def test_transport():
         CALLS.clear()
         authed.activate_screensaver()
         assert CALLS == [("GUI.ActivateScreensaver", {})], CALLS
+
+        # `d` toggles: with nothing up it starts the configured screensaver;
+        # with one up it sends a back action (Kodi has no DeactivateScreensaver).
+        CALLS.clear()
+        authed.toggle_screensaver()
+        assert CALLS[0] == ("XBMC.GetInfoBooleans",
+                            {"booleans": ["System.ScreenSaverActive",
+                                          "Window.IsActive(screensaver)"]}), CALLS
+        assert CALLS[-1] == ("GUI.ActivateScreensaver", {}), CALLS
+        assert all(method != "Input.ExecuteAction" for method, _ in CALLS), CALLS
+
+        SCREENSAVER_ON = True
+        try:
+            CALLS.clear()
+            authed.toggle_screensaver()
+            assert CALLS[-1] == ("Input.ExecuteAction", {"action": "back"}), CALLS
+            assert ("GUI.ActivateScreensaver", {}) not in CALLS, CALLS
+        finally:
+            SCREENSAVER_ON = False
+
+        # The infinidream add-on keeps playing its dreams after Kodi has marked
+        # the screensaver woken, so its playing item counts as a screensaver too.
+        PLAYING_FILE = ("/storage/.kodi/userdata/addon_data/screensaver.infinidream/"
+                        "videos/abc.mp4")
+        try:
+            assert authed.screensaver_active() is True
+            CALLS.clear()
+            authed.toggle_screensaver()
+            assert CALLS[-1] == ("Input.ExecuteAction", {"action": "back"}), CALLS
+        finally:
+            PLAYING_FILE = "/media/e.mkv"
 
         dead = KodiClient(Host("127.0.0.1", 1))
         try:
